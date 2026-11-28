@@ -232,14 +232,15 @@ export function substringScore(query: string, target: string): number {
     if (!query) return 0;
     const idx = target.indexOf(query);
     if (idx === -1) return -1;
-    // Earlier match + shorter target wins. Max ~1000.
-    return 1000 - idx * 10 - target.length * 0.2 + (idx === 0 ? 100 : 0);
+    // Earlier match + shorter target wins. Max ~1000; clamp >= 0 so long
+    // targets never collide with scoreItem's < 0 no-match sentinel.
+    return Math.max(0, 1000 - idx * 10 - target.length * 0.2 + (idx === 0 ? 100 : 0));
 }
 
 export function prefixScore(query: string, target: string): number {
     if (!query) return 0;
     if (!target.startsWith(query)) return -1;
-    return 1000 - target.length * 0.2;
+    return Math.max(0, 1000 - target.length * 0.2);
 }
 
 /** Score a single item against a prepared (already normalized) query. -1 = no match. */
@@ -387,9 +388,9 @@ export function rankAndFilter<T extends SearchableItem>(
         // kindBoost 0 (or off) disables the tiers -> pure alphabetical.
         if (q && kindOrder && kindStep > 0) {
             scored.sort((a, b) => kindRankOf(kindOrder, a.item.type) - kindRankOf(kindOrder, b.item.type)
-                || (a.item.name ?? "").localeCompare(b.item.name ?? ""));
+                || String(a.item.name ?? "").localeCompare(String(b.item.name ?? "")));
         } else {
-            scored.sort((a, b) => (a.item.name ?? "").localeCompare(b.item.name ?? ""));
+            scored.sort((a, b) => String(a.item.name ?? "").localeCompare(String(b.item.name ?? "")));
         }
     } else if (opts.sortBy === "recent") {
         if (q && kindOrder && kindStep > 0) {

@@ -34,7 +34,7 @@ if [ ! -f "$ROOT/Vencord/src/userplugins/QuickFind/index.tsx" ]; then
     exit 1
 fi
 
-nix-shell -p nodejs --run "node $ROOT/QuickFind/run_tests.mjs"
+ROOT="$ROOT" nix-shell -p nodejs --run 'node "$ROOT/QuickFind/run_tests.mjs"'
 
 PNPM_CJS="/tmp/opencode/corepack/v1/pnpm/12.15.0/bin/pnpm.mjs"
 if [ ! -f "$PNPM_CJS" ]; then
@@ -43,7 +43,7 @@ if [ ! -f "$PNPM_CJS" ]; then
 fi
 
 cd "$ROOT/Vencord"
-nix-shell -p nodejs --run "node $PNPM_CJS build"
+PNPM_CJS="$PNPM_CJS" nix-shell -p nodejs --run 'node "$PNPM_CJS" build'
 
 for f in vencordDesktopMain.js vencordDesktopPreload.js vencordDesktopRenderer.js vencordDesktopRenderer.css; do
     # Verify each artifact exists before (re)linking it.
@@ -67,6 +67,8 @@ want = os.path.join(os.environ["ROOT_DIR"], "Vencord", "dist")
 try:
     with open(p) as f:
         s = json.load(f)
+    if not isinstance(s, dict):
+        raise ValueError("expected JSON object")
     created = False
 except FileNotFoundError:
     # A missing state.json is created; corrupt JSON is backed up, not lost.
@@ -91,8 +93,10 @@ if s.get("vencordDir") != want:
             shutil.copyfile(p, f"{p}.bak")
     except Exception as e:
         print(f"WARN: state backup failed: {e}", file=sys.stderr)
-    with open(p, "w") as f:
+    tmp = f"{p}.tmp-{os.getpid()}"
+    with open(tmp, "w") as f:
         json.dump(s, f, indent=4)
+    os.replace(tmp, p)
 else:
     print(f"vencordDir OK: {want}")
 EOF

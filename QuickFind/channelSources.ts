@@ -157,13 +157,14 @@ const PERSISTED_SELECTION_KEY = "SelectedChannelStore";
 const MAX_PERSISTED_GUILDS = 500;
 
 function sanitizeIdMap(raw: unknown): Record<string, string> {
-    const out: Record<string, string> = {};
+    const out: Record<string, string> = Object.create(null);
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+    let count = 0;
     for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-        if (typeof k !== "string" || !k || k.startsWith("@")) continue;
+        if (typeof k !== "string" || !k || k.startsWith("@") || k === "__proto__" || k === "constructor" || k === "prototype") continue;
         if (typeof v !== "string" || !v || v.startsWith("@")) continue;
         out[k] = v;
-        if (Object.keys(out).length >= MAX_PERSISTED_GUILDS) break;
+        if (++count >= MAX_PERSISTED_GUILDS) break;
     }
     return out;
 }
@@ -274,16 +275,15 @@ export function gatherChannelCandidates(
     }
 
     // 2. Channel IDs + per-channel lookup (global, then per-guild below).
-    // When the global call already returned ids, the per-guild getChannelIds
-    // loop in step 4 would just re-fetch the same channels via getChannel —
-    // skip it and let the per-guild store snapshots fill any gaps.
-    let globalIdsCovered = false;
+    // Skipping already-seen IDs before getChannel() keeps overlap O(1) while
+    // still letting per-guild getChannelIds(gid) fill gaps when no-arg
+    // getChannelIds() only returns DMs or a partial cache.
     try {
         if (cs && typeof cs.getChannelIds === "function" && typeof cs.getChannel === "function") {
             const ids = cs.getChannelIds();
             if (Array.isArray(ids)) {
-                globalIdsCovered = ids.length > 0;
                 for (const id of ids) {
+                    if (typeof id === "string" && seen.has(id)) continue;
                     try {
                         const ch = cs.getChannel(id);
                         if (ch) push(ch);
@@ -322,28 +322,27 @@ export function gatherChannelCandidates(
         const gids = Object.keys(guilds ?? {});
         const gcs = guildChannelStore as any;
         for (const gid of gids) {
-            if (!globalIdsCovered) {
-                try {
-                    if (cs && typeof cs.getChannelIds === "function" && typeof cs.getChannel === "function") {
-                        try {
-                            const ids = cs.getChannelIds(gid);
-                            if (Array.isArray(ids)) {
-                                for (const id of ids) {
-                                    try {
-                                        const ch = cs.getChannel(id);
-                                        if (ch) pushStamped(out, seen, [ch], gid);
-                                    } catch {
-                                        /* skip bad id */
-                                    }
+            try {
+                if (cs && typeof cs.getChannelIds === "function" && typeof cs.getChannel === "function") {
+                    try {
+                        const ids = cs.getChannelIds(gid);
+                        if (Array.isArray(ids)) {
+                            for (const id of ids) {
+                                if (typeof id === "string" && seen.has(id)) continue;
+                                try {
+                                    const ch = cs.getChannel(id);
+                                    if (ch) pushStamped(out, seen, [ch], gid);
+                                } catch {
+                                    /* skip bad id */
                                 }
                             }
-                        } catch {
-                            /* next source */
                         }
+                    } catch {
+                        /* next source */
                     }
-                } catch {
-                    /* next source */
                 }
+            } catch {
+                /* next source */
             }
             try {
                 if (cs && typeof cs.getMutableGuildChannelsForGuild === "function") {

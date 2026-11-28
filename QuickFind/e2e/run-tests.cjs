@@ -867,6 +867,129 @@ async function main() {
         }
     }
 
+    // 15. BUG-01: Pressing Enter during the debounce window navigates to the
+    // typed query's top match, not the stale pre-debounce selection.
+    {
+        testApi.settings.debounceMs = 150;
+        try {
+            await key(window, "keydown", { key: "k", ctrlKey: true });
+            await flush();
+            const inp = document.querySelector("input.qsplus-input");
+            const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set;
+            testApi.resetSpies();
+            await act(async () => {
+                setter.call(inp, "media-mix");
+                inp.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+            });
+            // Do NOT wait for debounceMs: press Enter immediately.
+            await key(inp, "keydown", { key: "Enter" });
+            await flush();
+            ok(
+                testApi.spies.transitionToChannel.length === 1 && testApi.spies.transitionToChannel[0] === "c5",
+                "BUG-01: Enter during debounce navigates to typed query ('media-mix' -> c5), not stale row",
+                JSON.stringify(testApi.spies),
+            );
+            ok(!document.querySelector("input.qsplus-input"), "BUG-01: modal closed after immediate Enter");
+        } finally {
+            testApi.settings.debounceMs = 0;
+            require("./dist/bundle.cjs").clearRecents();
+        }
+    }
+
+    // 16. BUG-04: Disabling showDMs while keeping showUsers=true must NOT hide
+    // friends who happen to have an open DM channel (dedupe must run post-filter).
+    {
+        testApi.settings.showDMs = false;
+        testApi.settings.showUsers = true;
+        try {
+            await key(window, "keydown", { key: "k", ctrlKey: true });
+            await flush();
+            const inp = document.querySelector("input.qsplus-input");
+            const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set;
+            await act(async () => {
+                setter.call(inp, "bob");
+                inp.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+            });
+            await flush();
+            const rows = listButtons();
+            ok(
+                rows.some((b) => b.dataset.type === "user" && b.dataset.id === "u1"),
+                "BUG-04: friend with open DM remains visible as user row when showDMs=false",
+                rows.map((b) => `${b.dataset.type}:${b.dataset.id}`).join(","),
+            );
+            await key(inp, "keydown", { key: "Escape" });
+            await flush();
+        } finally {
+            testApi.settings.showDMs = true;
+        }
+    }
+
+    // 17. BUG-07: External modal unmount (without closePlus) clears modalKey so
+    // the very next Ctrl+K opens in one press instead of no-oping.
+    {
+        const { closeModal } = require("./dist/bundle.cjs");
+        await key(window, "keydown", { key: "k", ctrlKey: true });
+        await flush();
+        ok(!!document.querySelector("input.qsplus-input"), "BUG-07: modal opened before external unmount");
+        await act(async () => {
+            closeModal("k");
+        });
+        await flush();
+        ok(!document.querySelector("input.qsplus-input"), "BUG-07: modal externally unmounted");
+        await key(window, "keydown", { key: "k", ctrlKey: true });
+        await flush();
+        ok(!!document.querySelector("input.qsplus-input"), "BUG-07: single Ctrl+K reopens after external unmount");
+        await key(document.querySelector("input.qsplus-input"), "keydown", { key: "Escape" });
+        await flush();
+    }
+
+    // 18. BUG-08: Global serversOnly=true is overridden by explicit in-modal
+    // Channels/Friends tabs and typed #/@ prefixes.
+    {
+        testApi.settings.serversOnly = true;
+        try {
+            await key(window, "keydown", { key: "k", ctrlKey: true });
+            await flush();
+            const tabs = tabButtons();
+            await act(async () => {
+                tabs[2].click(); // # Channels
+            });
+            await flush();
+            let rows = listButtons();
+            ok(rows.length > 0 && rows.every((b) => b.dataset.type !== "guild"), "BUG-08: Channels tab overrides serversOnly=true", `got ${rows.length}`);
+            await act(async () => {
+                tabs[0].click(); // All
+            });
+            await flush();
+            const inp = document.querySelector("input.qsplus-input");
+            const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set;
+            await act(async () => {
+                setter.call(inp, "#gen");
+                inp.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+            });
+            await flush();
+            rows = listButtons();
+            ok(rows.some((b) => b.dataset.id === "c1"), "BUG-08: typed #gen overrides serversOnly=true", rows.map((b) => b.dataset.id).join(","));
+            await key(inp, "keydown", { key: "Escape" });
+            await flush();
+        } finally {
+            testApi.settings.serversOnly = false;
+        }
+    }
+
+    // 19. BUG-10: Synthetic keydown event with undefined key must not throw or log error.
+    {
+        testApi.resetSpies();
+        const synthetic = new dom.window.Event("keydown", { bubbles: true, cancelable: true });
+        synthetic.ctrlKey = true;
+        await act(async () => {
+            window.dispatchEvent(synthetic);
+        });
+        await flush();
+        const errs = testApi.loggerCalls.filter((c) => c[0] === "error");
+        ok(errs.length === 0, "BUG-10: keydown with undefined e.key logs 0 errors", JSON.stringify(errs));
+    }
+
     plugin.stop();
     console.log(`\n${passed} passed, ${failed} failed`);
     process.exit(failed === 0 ? 0 : 1);

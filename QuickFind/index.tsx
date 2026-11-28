@@ -314,7 +314,7 @@ function userAvatarUrl(userId: string): string | undefined {
         if (!u) return undefined;
         if (u.avatar) return cdnIconUrl("avatars", userId, u.avatar);
         const disc = Number(u.discriminator ?? 0);
-        return `https://cdn.discordapp.com/embed/avatars/${Number.isFinite(disc) ? disc % 5 : 0}.png`;
+        return `https://cdn.discordapp.com/embed/avatars/${Number.isFinite(disc) ? Math.abs(Math.trunc(disc)) % 5 : 0}.png`;
     } catch {
         return undefined;
     }
@@ -511,10 +511,11 @@ function collectItemsFresh(): SearchableItem[] {
     }
 
     attachRecents(out);
-    const deduped = dedupeUserRows(out);
+    // Keep both DM and friend-user rows until after applyFilters: deduping
+    // here would drop a friend's user row before showDMs=false hides the DM.
     const s = settings.store;
-    buildIndex(deduped, s.caseSensitive ?? false, s.normalize ?? true);
-    return deduped;
+    buildIndex(out, s.caseSensitive ?? false, s.normalize ?? true);
+    return out;
 }
 
 /** Cross-open cache: repeat opens reuse the last collect when nothing changed. */
@@ -551,10 +552,8 @@ function collectVersionKey(): string {
         try {
             if (cs && typeof cs.getAll === "function") {
                 const all = cs.getAll();
-                const vals: any[] = Array.isArray(all)
-                    ? all
-                    : (all && typeof all === "object" ? Object.values(all) : []);
-                if (Array.isArray(vals)) {
+                const vals: any[] = asChannelArray(all);
+                if (vals.length > 0 || Array.isArray(all) || (all && typeof all === "object")) {
                     channels = vals.length;
                     const n = Math.min(vals.length, 2000);
                     for (let i = 0; i < n; i++) {
@@ -633,7 +632,10 @@ export function collectItems(): SearchableItem[] {
                 }
                 if (it.type === "dm" || it.type === "user") {
                     const uid = it.type === "dm" ? it.dmRecipientId : it.id;
-                    if (uid) it.isBlocked = safeIsBlocked(uid);
+                    if (uid) {
+                        it.isBlocked = safeIsBlocked(uid);
+                        it.isFriend = safeIsFriend(uid);
+                    }
                 }
             } catch {
                 /* keep cached flag */
@@ -1079,21 +1081,83 @@ function RowView(props: {
     );
 }
 
-function QuickFindModal({ onClose }: { onClose: () => void; }) {
+function computeModalResults(
+    allItems: SearchableItem[],
+    rawQuery: string,
+    tab: Tab,
+    currentGuildId: string | null,
+): SearchableItem[] {
+    const filters: FilterSettings = getFilterSettings();
+    // Explicit typed prefix always wins over the tab: if the user typed
+    // "#foo" we search channels even from the Servers tab. The tab is
+    // only a default scope for bare queries.
+    const typed = parseQueryPrefix(rawQuery);
+    const typedHasScope = typed.scope !== "all";
+    // In-modal tab and explicit prefixes override the global serversOnly
+    // toggle for this session so Channels/Friends tabs never show blank.
+    if (typedHasScope) {
+        if (typed.scope !== "servers") filters.serversOnly = false;
+    } else if (tab === "servers") {
+        filters.serversOnly = true;
+    } else if (tab === "channels" || tab === "friends") {
+        filters.serversOnly = false;
+    }
+    const scopedQuery = tab === "all" || typedHasScope
+        ? rawQuery
+        : `${tab === "servers" ? "*" : tab === "channels" ? "#" : "@"}${rawQuery.replace(/^[#@*]\s*/, "")}`;
+
+    // Dedupe friend-user rows AFTER visibility filtering so disabling showDMs
+    // while keeping showUsers=true still leaves friends searchable.
+    const visible = dedupeUserRows(applyFilters(allItems, filters));
+    const parsed = parseQueryPrefix(scopedQuery);
+    // Extra tab-level scope enforcement (friends tab = friends only),
+    // skipped when the query carries its own explicit scope.
+    let pool = visible;
+    if (!typedHasScope && tab === "friends") pool = pool.filter(i => i.isFriend || i.type === "group");
+    else if (parsed.scope !== "all") pool = pool.filter(i => scopeMatches(parsed.scope, i.type));
+
+    const st = settings.store as any;
+    return rankAndFilter(pool, scopedQuery, {
+        mode: (st.searchMode as SearchMode) ?? "fuzzy",
+        fuzzyEnabled: st.fuzzyEnabled ?? true,
+        sensitivity: st.sensitivity ?? DEFAULT_SEARCH_OPTIONS.sensitivity,
+        caseSensitive: st.caseSensitive ?? false,
+        normalize: st.normalize ?? true,
+        maxResults: st.maxResults ?? 30,
+        sortBy: (st.sortBy as SortBy) ?? "relevance",
+        currentGuildId,
+        currentGuildBoost: (st.currentGuildBoost ?? true) ? 25 : 0,
+        recentBoost: (st.recentBoost ?? true) ? 30 : 0,
+        kindOrder: KIND_ORDER_PRESETS[st.kindOrder as string] ?? null,
+        kindBoost: st.kindBoost ?? 0,
+    });
+}
+
+function QuickFindModal({ onClose, instanceId }: { onClose: () => void; instanceId: number; }) {
     const [query, setQuery] = useState("");
     const [debounced, setDebounced] = useState("");
     const [sel, setSel] = useState(0);
     const [tab, setTab] = useState<Tab>("all");
     const inputRef = useRef<HTMLInputElement>(null);
     const rowRefs = useRef(new Map<string, HTMLButtonElement>());
-    // Pending debounce timer id: cancelled synchronously on dismiss so a
-    // timer firing mid-close can't force a wasted search + render pass.
+    // Pending debounce & focus timers: cancelled on dismiss/unmount so
+    // stale callbacks cannot fire after close or overlap on rapid tab clicks.
     const debounceRef = useRef<number | null>(null);
+    const focusTimerRef = useRef<number | null>(null);
+
+    const clearFocusTimer = useCallback(() => {
+        if (focusTimerRef.current != null) {
+            clearTimeout(focusTimerRef.current);
+            focusTimerRef.current = null;
+        }
+    }, []);
 
     // Focus that survives Discord's focus trap stealing it on mount.
     const focusInput = useCallback(() => {
+        clearFocusTimer();
         let tries = 0;
         const attempt = () => {
+            focusTimerRef.current = null;
             tries++;
             const el = inputRef.current;
             if (!el) return;
@@ -1103,11 +1167,13 @@ function QuickFindModal({ onClose }: { onClose: () => void; }) {
                 } catch {
                     el.focus();
                 }
-                if (document.activeElement !== el) setTimeout(attempt, 60);
+                if (document.activeElement !== el) {
+                    focusTimerRef.current = setTimeout(attempt, 60) as unknown as number;
+                }
             }
         };
         attempt();
-    }, []);
+    }, [clearFocusTimer]);
 
     const allItems = useMemo(() => {
         try {
@@ -1120,7 +1186,8 @@ function QuickFindModal({ onClose }: { onClose: () => void; }) {
 
     useLayoutEffect(() => {
         focusInput();
-    }, [focusInput]);
+        return clearFocusTimer;
+    }, [focusInput, clearFocusTimer]);
 
     useEffect(() => {
         const rawMs = Number((settings.store as any)?.debounceMs ?? 50);
@@ -1160,45 +1227,9 @@ function QuickFindModal({ onClose }: { onClose: () => void; }) {
     })();
 
     const results = useMemo(() => {
-        const s = settings.store;
-        const filters: FilterSettings = getFilterSettings();
-        // Explicit typed prefix always wins over the tab: if the user typed
-        // "#foo" we search channels even from the Servers tab. The tab is
-        // only a default scope for bare queries.
-        const typed = parseQueryPrefix(debounced);
-        const typedHasScope = typed.scope !== "all";
-        // In-modal tab overrides the global toggle for this session
-        // (only when the query doesn't already carry an explicit scope).
-        if (!typedHasScope && tab === "servers") filters.serversOnly = true;
-        const scopedQuery = tab === "all" || typedHasScope
-            ? debounced
-            : `${tab === "servers" ? "*" : tab === "channels" ? "#" : "@"}${debounced.replace(/^[#@*]\s*/, "")}`;
-
-        const visible = applyFilters(allItems, filters);
-        const parsed = parseQueryPrefix(scopedQuery);
-        // Extra tab-level scope enforcement (friends tab = friends only),
-        // skipped when the query carries its own explicit scope.
-        let pool = visible;
-        if (!typedHasScope && tab === "friends") pool = pool.filter(i => i.isFriend || i.type === "group");
-        else if (parsed.scope !== "all") pool = pool.filter(i => scopeMatches(parsed.scope, i.type));
-
         // Snapshot the settings this memo reads: settings.store is a mutable
         // object, so depending on it by reference would never recompute.
-        const st = settings.store as any;
-        return rankAndFilter(pool, scopedQuery, {
-            mode: (st.searchMode as SearchMode) ?? "fuzzy",
-            fuzzyEnabled: st.fuzzyEnabled ?? true,
-            sensitivity: st.sensitivity ?? DEFAULT_SEARCH_OPTIONS.sensitivity,
-            caseSensitive: st.caseSensitive ?? false,
-            normalize: st.normalize ?? true,
-            maxResults: st.maxResults ?? 30,
-            sortBy: (st.sortBy as SortBy) ?? "relevance",
-            currentGuildId,
-            currentGuildBoost: (st.currentGuildBoost ?? true) ? 25 : 0,
-            recentBoost: (st.recentBoost ?? true) ? 30 : 0,
-            kindOrder: KIND_ORDER_PRESETS[st.kindOrder as string] ?? null,
-            kindBoost: st.kindBoost ?? 0,
-        });
+        return computeModalResults(allItems, debounced, tab, currentGuildId);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
         allItems,
@@ -1247,10 +1278,11 @@ function QuickFindModal({ onClose }: { onClose: () => void; }) {
             clearTimeout(debounceRef.current);
             debounceRef.current = null;
         }
+        clearFocusTimer();
         closeTriggerPending = source;
         setGone(true);
         onClose();
-    }, [onClose]);
+    }, [onClose, clearFocusTimer]);
 
     const choose = useCallback((idx: number) => {
         const it = results[idx];
@@ -1274,7 +1306,8 @@ function QuickFindModal({ onClose }: { onClose: () => void; }) {
         setSel(0);
         // Input stays mounted across tab switches; re-assert focus in case
         // the keypress/mouse interaction moved it (e.g. after clicking a tab).
-        setTimeout(focusInput, 0);
+        clearFocusTimer();
+        focusTimerRef.current = setTimeout(focusInput, 0) as unknown as number;
     };
 
     const onKeyDown = (e: React.KeyboardEvent) => {
@@ -1304,7 +1337,18 @@ function QuickFindModal({ onClose }: { onClose: () => void; }) {
             setSel(Math.max(results.length - 1, 0));
         } else if (e.key === "Enter") {
             e.preventDefault();
-            choose(sel);
+            if (debounced !== query) {
+                // Flush pending debounce synchronously so fast typists hitting
+                // Enter navigate to what they typed, not the stale prior list.
+                if (debounceRef.current != null) {
+                    clearTimeout(debounceRef.current);
+                    debounceRef.current = null;
+                }
+                const fresh = computeModalResults(allItems, query, tab, currentGuildId);
+                if (fresh[0]) navigateTo(fresh[0], () => done("navigate"));
+            } else {
+                choose(sel);
+            }
         } else if (ctrlNum && e.key === "1") {
             e.preventDefault();
             setTabAndFocus("all");
@@ -1334,21 +1378,29 @@ function QuickFindModal({ onClose }: { onClose: () => void; }) {
     // Expose the optimistic hide to closePlus (module scope) so even the
     // global Ctrl+K toggle hides instantly instead of waiting on the host.
     useEffect(() => {
-        hideModal = () => setGone(true);
+        if (activeModalInstance === instanceId) {
+            hideModal = () => setGone(true);
+        }
         // First commit: record open latency for the probe PERF line.
         if (openT0 > 0) {
             lastOpenMs = nowMs() - openT0;
             openT0 = 0;
         }
         return () => {
-            hideModal = null;
+            // Only clear module handles if no newer modal instance has opened
+            // while this one was unmounting; also clears stale modalKey after
+            // an external unmount by Discord's modal stack.
+            if (activeModalInstance === instanceId) {
+                hideModal = null;
+                modalKey = null;
+            }
             // Unmount: the close took this long from done()/closePlus.
             if (closeT0 > 0) {
                 lastCloseMs = nowMs() - closeT0;
                 closeT0 = 0;
             }
         };
-    }, []);
+    }, [instanceId]);
 
     // Must come after all hooks: instantly unmount on dismiss so close is
     // perceived immediately, independent of host modal-stack timing.
@@ -1472,6 +1524,7 @@ function QuickFindModal({ onClose }: { onClose: () => void; }) {
 
 let removeListener: (() => void) | null = null;
 let modalKey: string | null = null;
+let activeModalInstance = 0;
 /** Set by the mounted modal; lets closePlus hide content synchronously. */
 let hideModal: (() => void) | null = null;
 /**
@@ -1548,7 +1601,8 @@ function openPlus(): void {
         // that ignore the option (harmless extra arg). User-toggleable via
         // the disableAnimations setting.
         const instant = settings.store.disableAnimations ?? true;
-        modalKey = openModal(() => <QuickFindModal onClose={closePlus} />, instant ? { instant: true } as any : undefined);
+        const myInstance = ++activeModalInstance;
+        modalKey = openModal(() => <QuickFindModal onClose={closePlus} instanceId={myInstance} />, instant ? { instant: true } as any : undefined);
         dlog("openPlus: opened", modalKey);
     } catch (e) {
         modalKey = null;
@@ -1561,7 +1615,7 @@ function onKeyDownCapture(e: KeyboardEvent): void {
         dlog("capture-seen:", String(e.key), "ctrl=" + !!e.ctrlKey, "repeat=" + !!e.repeat);
         const mod = e.ctrlKey || e.metaKey;
         if (!mod || e.shiftKey || e.altKey) return;
-        if (e.key.toLowerCase() !== "k") return;
+        if (typeof e.key !== "string" || e.key.toLowerCase() !== "k") return;
         if (!settings.store.hijackCtrlK) return;
         // Swallow first so the native switcher never leaks through, even on
         // key-repeat (repeats must not toggle: holding Ctrl+K would flicker).
@@ -1612,7 +1666,7 @@ export default definePlugin({
                         if (s) {
                             const proto = Object.getPrototypeOf(s);
                             lines.push(`STORE ${name}: own=[${Object.keys(s).slice(0, 40).join(",")}]`);
-                            lines.push(`STORE ${name}: proto=[${Object.getOwnPropertyNames(proto).slice(0, 40).join(",")}]`);
+                            lines.push(`STORE ${name}: proto=[${proto ? Object.getOwnPropertyNames(proto).slice(0, 40).join(",") : "null"}]`);
                             try {
                                 const snap: Record<string, string> = {};
                                 for (const k of Object.keys(s).slice(0, 30)) {
@@ -1710,6 +1764,7 @@ export default definePlugin({
         } finally {
             removeListener?.();
             removeListener = null;
+            collectCache = null;
         }
     },
 });

@@ -629,5 +629,74 @@ const _guilds = { g1: { id: "g1", name: "G1" }, g2: { id: "g2", name: "G2" } };
     ok(trimmed["k99"] && !trimmed["k0"], "sanitize keeps most-recent, drops stale");
 }
 
+// --- BUG-02: gatherChannelCandidates must not skip per-guild getChannelIds(gid) when no-arg returns only DMs ---
+{
+    const dm1 = { id: "dm1", name: "", type: 1, guild_id: null, recipients: ["u1"] };
+    const ch1 = { id: "c1", name: "general", type: 0, guild_id: "g1" };
+    const cs = {
+        getChannelIds: (gid) => (gid ? (gid === "g1" ? ["c1"] : []) : ["dm1"]),
+        getChannel: (id) => ({ dm1, c1: ch1 }[id]),
+    };
+    const got = gatherChannelCandidates(cs, { getGuilds: () => ({ g1: { id: "g1", name: "G1" } }) }, null);
+    ok(got.some((c) => c.id === "dm1"), "BUG-02: keeps no-arg DM from getChannelIds()");
+    ok(got.some((c) => c.id === "c1"), "BUG-02: still fetches per-guild getChannelIds(gid) when no-arg was non-empty");
+}
+
+// --- BUG-03: prototype pollution & Object.prototype collisions in recents & persisted selection ---
+{
+    const protoPayload = JSON.parse('{"__proto__":{"count":5,"lastAt":100},"constructor":{"count":2,"lastAt":200},"good":{"count":1,"lastAt":50}}');
+    const clean = sanitizeRecentMap(protoPayload);
+    ok(Object.getPrototypeOf(clean) === null, "BUG-03: sanitizeRecentMap returns null-prototype map");
+    ok(!("constructor" in clean) && !("__proto__" in clean), "BUG-03: sanitizeRecentMap drops dangerous prototype keys");
+    eq(clean.good?.count, 1, "BUG-03: sanitizeRecentMap preserves valid entries");
+
+    __resetForTests();
+    clearRecents();
+    const origToStringCount = Object.prototype.toString.count;
+    recordOpen("toString");
+    recordOpen("constructor");
+    recordOpen("__proto__");
+    eq(Object.prototype.toString.count, origToStringCount, "BUG-03: recordOpen('toString') does not mutate Object.prototype.toString");
+    const recMap = loadRecents();
+    ok(!Object.prototype.hasOwnProperty.call(recMap, "__proto__") && !("constructor" in recMap), "BUG-03: recordOpen ignores dangerous prototype keys");
+
+    const ps = parsePersistedSelection(JSON.parse('{"selectedChannelIds":{"__proto__":"c1","constructor":"c2","g1":"c3"}}'));
+    ok(ps !== null && Object.getPrototypeOf(ps.byGuild) === null, "BUG-03: parsePersistedSelection uses null-prototype map");
+    ok(!("__proto__" in ps.byGuild) && !("constructor" in ps.byGuild), "BUG-03: parsePersistedSelection drops dangerous keys");
+    eq(ps.byGuild["g1"], "c3", "BUG-03: parsePersistedSelection keeps valid guild id");
+}
+
+// --- BUG-05: alphabetical sort must not crash on non-string item.name ---
+{
+    let threw = false;
+    let sorted = [];
+    try {
+        const mixed = buildIndex([
+            { id: "1", name: "alpha", type: "text", guildId: "g1" },
+            { id: "2", name: 12345, type: "text", guildId: "g1" },
+            { id: "3", name: 67890, type: "text", guildId: "g1" },
+        ], false, true);
+        sorted = rankAndFilter(mixed, "", { ...DEFAULT_SEARCH_OPTIONS, sortBy: "alphabetical", maxResults: 10 });
+    } catch {
+        threw = true;
+    }
+    ok(!threw && sorted.length === 3, "BUG-05: alphabetical sort coerces non-string names without throwing");
+}
+
+// --- BUG-06: substringScore & prefixScore must never return < 0 on valid long-target matches ---
+{
+    const longSub = "a".repeat(120) + "needle";
+    ok(substringScore("needle", longSub) >= 0, "BUG-06: substringScore >= 0 on late match in long target");
+    const subItems = buildIndex([{ id: "1", name: longSub, type: "text", guildId: "g1" }], false, true);
+    const subRes = rankAndFilter(subItems, "needle", { ...DEFAULT_SEARCH_OPTIONS, mode: "substring", fuzzyEnabled: false, maxResults: 10 });
+    eq(subRes.length, 1, "BUG-06: rankAndFilter keeps late substring match on long target");
+
+    const longPref = "needle" + "a".repeat(6000);
+    ok(prefixScore("needle", longPref) >= 0, "BUG-06: prefixScore >= 0 on very long target");
+    const prefItems = buildIndex([{ id: "2", name: longPref, type: "text", guildId: "g1" }], false, true);
+    const prefRes = rankAndFilter(prefItems, "needle", { ...DEFAULT_SEARCH_OPTIONS, mode: "prefix", fuzzyEnabled: false, maxResults: 10 });
+    eq(prefRes.length, 1, "BUG-06: rankAndFilter keeps prefix match on very long target");
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
