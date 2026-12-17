@@ -31,6 +31,25 @@ Or download [`dist/QuickFind.js`](dist/QuickFind.js) and install it with **+ Fil
 
 > Note: the Sunbird port uses a floating panel with clickable results instead of the Vencord React modal. Arrow-key/Enter navigation inside the panel and the Vencord-specific settings (animations, debounce, Ctrl+K hijack toggle) are not part of this port. The native chooser and `/quickfind` autocomplete fallback keep the plugin usable on Sunbird builds that predate floating panels.
 
+## Nix / nixcord
+
+The flake exposes the built bundle as `plugins.QuickFind`. With a `sunbird-plugins` flake input:
+
+```nix
+programs.nixcord = {
+  discord.phoenix.sunbird.userPlugins.QuickFind =
+    inputs.sunbird-plugins.plugins.QuickFind;
+
+  config.plugins.sunbird.QuickFind = {
+    enable = true;
+    friendsOnly = true;
+    kindOrder = "servers-first";
+  };
+};
+```
+
+`discord.phoenix.sunbird.userPlugins` is nixcord's Sunbird bundle option (separate from Vencord's `programs.nixcord.userPlugins`). Set `config.plugins.sunbird.QuickFind` to enable the plugin and write its settings to Sunbird's `plugins.json`.
+
 ## Development
 
 Requirements: Node.js 24+ and npm. No Node toolchain is assumed on this NixOS machine, so use `nix-shell -p nodejs`:
@@ -58,20 +77,10 @@ nix-shell -p nodejs --run \
   'node plugins/QuickFind/test/check_live_cache.mjs ~/.local/share/discord-phoenix/store/<account>/cache.sqlite'
 ```
 
-## Repository layout
-
-```text
-plugins/QuickFind/src/    TypeScript plugin source
-plugins/QuickFind/test/   Pure tests, bundle smoke test, optional live cache check
-scripts/build.mjs         esbuild bundler that preserves the // @ metadata header
-types/phoenix.d.ts        Vendored Sunbird plugin API types
-dist/QuickFind.js         Built installable plugin bundle
-```
-
 ## Branches
 
 - `main` — Sunbird plugins
-- `vencord` — original Vencord userplugin setup (`QuickFind` for Vesktop/Vencord)
+- `vencord` —  Archived Vencord userplugins.
 
 ## License
 
