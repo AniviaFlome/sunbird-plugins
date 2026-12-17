@@ -1,5 +1,5 @@
 /*
- * QuickFind — Sunbird/Phoenix cache adapters.
+ * quickfind — Sunbird/Phoenix cache adapters.
  * Reads the local read-only cache tables through phoenix.stores.sql and turns
  * their JSON rows into SearchableItems. Pure parsing functions are exported
  * for tests; querying is isolated behind StoreLike.

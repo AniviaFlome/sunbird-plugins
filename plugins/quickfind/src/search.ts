@@ -1,5 +1,5 @@
 /*
- * QuickFind — fast fuzzy search core.
+ * quickfind — fast fuzzy search core.
  * Pure module: no Discord imports so it can be unit-tested in plain Node.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */

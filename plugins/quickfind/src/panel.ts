@@ -1,5 +1,5 @@
 /*
- * QuickFind — pure panel formatting and navigation helpers.
+ * quickfind — pure panel formatting and navigation helpers.
  * Keeps the Sunbird floating-panel UI easy to unit-test without a client.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -88,7 +88,7 @@ export function buildPanelSections(state: PanelState, handlers: PanelHandlers): 
         {
             type: "field",
             title: "Search",
-            description: "Ctrl+K toggles QuickFind · prefixes: # channels, @ people, * servers",
+            description: "Ctrl+K toggles quickfind · prefixes: # channels, @ people, * servers",
             onInput(text: string) {
                 handlers.onInput(text);
             },
@@ -102,7 +102,7 @@ export function buildPanelSections(state: PanelState, handlers: PanelHandlers): 
     if (state.status === "error") {
         sections.push({
             type: "notice",
-            title: "QuickFind could not read the Discord cache",
+            title: "quickfind could not read the Discord cache",
             text: state.error || "Unknown error",
             variant: "danger",
         });

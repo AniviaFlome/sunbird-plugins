@@ -1,5 +1,5 @@
 /*
- * QuickFind — pure logic, cache adapter, and panel helper tests.
+ * quickfind — pure logic, cache adapter, and panel helper tests.
  * Run: npm test
  */
 import {

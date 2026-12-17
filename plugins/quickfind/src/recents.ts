@@ -1,5 +1,5 @@
 /*
- * QuickFind — recent/frequency tracking.
+ * quickfind — recent/frequency tracking.
  * Storage-agnostic: the plugin wires phoenix.storage in at startup; tests and
  * environments without storage fall back to an in-memory map.
  * SPDX-License-Identifier: GPL-3.0-or-later

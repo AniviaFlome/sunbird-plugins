@@ -1,10 +1,10 @@
 // @description Fuzzy server, channel, and friend search with Ctrl+K
-// @version 1.0.0
+// @version 1.0.1
 // @author AniviaFlome
 // @permissions gateway discord
 // @platform desktop
 (() => {
-  // plugins/QuickFind/src/catalog.ts
+  // plugins/quickfind/src/catalog.ts
   var CATALOG_TABLES = [
     "guilds",
     "channels",
@@ -299,7 +299,7 @@
     return out;
   }
 
-  // plugins/QuickFind/src/filters.ts
+  // plugins/quickfind/src/filters.ts
   function isUserType(t) {
     return t === "dm" || t === "group" || t === "user";
   }
@@ -358,7 +358,7 @@
     return out;
   }
 
-  // plugins/QuickFind/src/panel.ts
+  // plugins/quickfind/src/panel.ts
   var MAX_LABEL = 96;
   function cleanText(value) {
     if (typeof value !== "string") return "";
@@ -418,7 +418,7 @@
       {
         type: "field",
         title: "Search",
-        description: "Ctrl+K toggles QuickFind \xB7 prefixes: # channels, @ people, * servers",
+        description: "Ctrl+K toggles quickfind \xB7 prefixes: # channels, @ people, * servers",
         onInput(text) {
           handlers.onInput(text);
         }
@@ -431,7 +431,7 @@
     if (state.status === "error") {
       sections.push({
         type: "notice",
-        title: "QuickFind could not read the Discord cache",
+        title: "quickfind could not read the Discord cache",
         text: state.error || "Unknown error",
         variant: "danger"
       });
@@ -458,7 +458,7 @@
     return sections;
   }
 
-  // plugins/QuickFind/src/recents.ts
+  // plugins/quickfind/src/recents.ts
   var MAX_ENTRIES = 60;
   function isSafeKey(k) {
     return typeof k === "string" && k.length > 0 && k !== "__proto__" && k !== "constructor" && k !== "prototype";
@@ -550,7 +550,7 @@
     }
   }
 
-  // plugins/QuickFind/src/search.ts
+  // plugins/quickfind/src/search.ts
   var DEFAULT_SEARCH_OPTIONS = {
     mode: "fuzzy",
     fuzzyEnabled: true,
@@ -802,7 +802,7 @@
     return scored.map((s) => s.item);
   }
 
-  // plugins/QuickFind/src/index.ts
+  // plugins/quickfind/src/index.ts
   function describeError(error) {
     if (error instanceof Error && error.message) return error.message;
     try {
@@ -892,7 +892,7 @@
     recentBoost: { type: "switch", title: "Boost recently and frequently opened results", default: true },
     clearRecents: {
       type: "button",
-      title: "Clear QuickFind recents",
+      title: "Clear quickfind recents",
       description: "Forget recent-open boosts used by search ranking",
       onPress() {
         clearRecents();
@@ -1012,7 +1012,7 @@
       error: panelError
     }, panelHandlers);
     const updated = panel.update({
-      title: "QuickFind",
+      title: "quickfind",
       sections,
       width: 560,
       maxHeight: 540
@@ -1027,7 +1027,7 @@
     try {
       handle.close();
     } catch (error) {
-      phoenix.log.debug(`QuickFind panel close failed: ${describeError(error)}`);
+      phoenix.log.debug(`quickfind panel close failed: ${describeError(error)}`);
     }
   }
   async function ensureCatalogLoaded() {
@@ -1035,7 +1035,7 @@
     if (catalogLoad) return catalogLoad;
     const run = (async () => {
       const rows = await fetchCatalogRows(phoenix.stores, 4e3, (table, error) => {
-        phoenix.log.warn(`QuickFind cache table ${table} unavailable: ${describeError(error)}`);
+        phoenix.log.warn(`quickfind cache table ${table} unavailable: ${describeError(error)}`);
       });
       const built = buildCatalog(rows);
       catalogItems = built;
@@ -1074,27 +1074,27 @@
       prepareCatalog();
       const results = computeResults("").slice(0, 25);
       if (results.length === 0) {
-        phoenix.ui.toast("QuickFind: no servers, channels, or friends found");
+        phoenix.ui.toast("quickfind: no servers, channels, or friends found");
         return;
       }
       const picked = await phoenix.ui.choose({
-        title: "QuickFind \u2014 type /quickfind to search",
+        title: "quickfind \u2014 type /quickfind to search",
         options: results.map(itemLabel)
       });
       if (typeof picked === "number" && picked >= 0 && results[picked]) {
         await chooseItem(results[picked]);
       }
     } catch (error) {
-      phoenix.log.error(`QuickFind fallback chooser failed: ${describeError(error)}`);
+      phoenix.log.error(`quickfind fallback chooser failed: ${describeError(error)}`);
       try {
-        phoenix.ui.toast("QuickFind: could not read the Discord cache");
+        phoenix.ui.toast("quickfind: could not read the Discord cache");
       } catch {
       }
     } finally {
       fallbackBusy = false;
     }
   }
-  function toggleQuickFind() {
+  function toggleQuickfind() {
     if (!hasFloatingPanel()) {
       void openFallbackChooser();
       return;
@@ -1115,7 +1115,7 @@
     }
     let handle;
     handle = phoenix.ui.showFloatingPanel({
-      title: "QuickFind",
+      title: "quickfind",
       width: 560,
       maxHeight: 540,
       sections: buildPanelSections({
@@ -1161,9 +1161,9 @@
       phoenix.ui.openUrl(url);
       closePanel();
     } catch (error) {
-      phoenix.log.error(`QuickFind navigation failed: ${describeError(error)}`);
+      phoenix.log.error(`quickfind navigation failed: ${describeError(error)}`);
       try {
-        phoenix.ui.toast("QuickFind: could not open that result");
+        phoenix.ui.toast("quickfind: could not open that result");
       } catch {
       }
     }
@@ -1179,7 +1179,7 @@
     const id = value.slice(sep + 1);
     return catalogItems?.find((item) => item.type === type && item.id === id) ?? null;
   }
-  async function autocompleteQuickFind(typed) {
+  async function autocompleteQuickfind(typed) {
     try {
       await ensureCatalogLoaded();
       prepareCatalog();
@@ -1188,17 +1188,17 @@
         value: choiceValue(item)
       }));
     } catch (error) {
-      phoenix.log.warn(`QuickFind autocomplete failed: ${describeError(error)}`);
+      phoenix.log.warn(`quickfind autocomplete failed: ${describeError(error)}`);
       return [];
     }
   }
-  async function executeQuickFind(args, ctx) {
+  async function executeQuickfind(args, ctx) {
     const optionValue = ctx?.options?.query;
     const raw = typeof optionValue === "string" ? optionValue : typeof args === "string" ? args : "";
     const text = raw.trim();
     if (!text) {
       if (hasFloatingPanel()) {
-        if (!panel) toggleQuickFind();
+        if (!panel) toggleQuickfind();
       } else {
         await openFallbackChooser();
       }
@@ -1210,16 +1210,16 @@
       const item = decodeChoice(optionValue) ?? computeResults(text)[0];
       if (!item) {
         try {
-          ctx?.reply("QuickFind: no matches.");
+          ctx?.reply("quickfind: no matches.");
         } catch {
         }
         return;
       }
       await chooseItem(item);
     } catch (error) {
-      phoenix.log.error(`QuickFind command failed: ${describeError(error)}`);
+      phoenix.log.error(`quickfind command failed: ${describeError(error)}`);
       try {
-        ctx?.reply("QuickFind: could not search the Discord cache.");
+        ctx?.reply("quickfind: could not search the Discord cache.");
       } catch {
       }
     }
@@ -1232,20 +1232,20 @@
       description: "Server, channel, or person",
       type: "text",
       autocomplete(typed) {
-        return autocompleteQuickFind(typed);
+        return autocompleteQuickfind(typed);
       }
     }],
     execute(args, ctx) {
-      return executeQuickFind(args, ctx);
+      return executeQuickfind(args, ctx);
     }
   });
   try {
     phoenix.ui.addShortcut?.({
       key: "k",
       ctrl: true,
-      run: toggleQuickFind
+      run: toggleQuickfind
     });
   } catch (error) {
-    phoenix.log.warn(`QuickFind Ctrl+K shortcut unavailable: ${describeError(error)}`);
+    phoenix.log.warn(`quickfind Ctrl+K shortcut unavailable: ${describeError(error)}`);
   }
 })();

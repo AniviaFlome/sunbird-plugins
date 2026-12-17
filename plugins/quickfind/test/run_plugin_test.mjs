@@ -1,13 +1,13 @@
 /*
- * QuickFind — built-bundle smoke test against a mock Sunbird phoenix host.
- * Loads dist/QuickFind.js in a VM, exercises Ctrl+K, cache loading, search
+ * quickfind — built-bundle smoke test against a mock Sunbird phoenix host.
+ * Loads dist/quickfind.js in a VM, exercises Ctrl+K, cache loading, search
  * input, result navigation, friend DM creation, recents storage, and cleanup.
  * Run after `npm run build`: npm run test:plugin
  */
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
-const bundlePath = new URL("../../../dist/QuickFind.js", import.meta.url);
+const bundlePath = new URL("../../../dist/quickfind.js", import.meta.url);
 const source = readFileSync(bundlePath, "utf8");
 
 let passed = 0;
@@ -171,7 +171,7 @@ const phoenix = {
     },
 };
 
-vm.runInNewContext(source, { phoenix, console }, { filename: "dist/QuickFind.js" });
+vm.runInNewContext(source, { phoenix, console }, { filename: "dist/quickfind.js" });
 
 ok(commands.length === 1 && commands[0].name === "quickfind", "registers /quickfind command");
 ok(shortcuts.length === 1 && shortcuts[0].key === "k" && shortcuts[0].ctrl === true, "registers Ctrl+K shortcut");
@@ -302,7 +302,7 @@ eq(toasts.length, 0, "no error toasts shown");
         },
     };
 
-    vm.runInNewContext(source, { phoenix: oldPhoenix, console }, { filename: "dist/QuickFind.js (legacy host)" });
+    vm.runInNewContext(source, { phoenix: oldPhoenix, console }, { filename: "dist/quickfind.js (legacy host)" });
     eq(oldLogs.filter(entry => entry[0] === "error").length, 0, "legacy host: starts without errors");
     ok(typeof oldPhoenix.ui.showFloatingPanel !== "function", "legacy host has no floating-panel API");
     ok(typeof oldCommands[0]?.options?.[0]?.autocomplete === "function", "legacy host: /quickfind declares autocomplete option");
@@ -325,7 +325,7 @@ eq(toasts.length, 0, "no error toasts shown");
     oldShortcuts[0].run();
     await flush();
     eq(oldChooseCalls.length, 1, "legacy host: Ctrl+K opens fallback chooser");
-    ok(oldChooseCalls[0].title.includes("QuickFind") && oldChooseCalls[0].options.length > 0, "legacy host: chooser has top results");
+    ok(oldChooseCalls[0].title.includes("quickfind") && oldChooseCalls[0].options.length > 0, "legacy host: chooser has top results");
     ok(oldUrls.length === 3 && oldUrls[2].startsWith("discord://-/channels/"), "legacy host: choosing from Ctrl+K chooser navigates");
     eq(replies.length, 0, "legacy host: valid search paths do not reply with errors");
     eq(oldLogs.filter(entry => entry[0] === "error" || entry[0] === "toast").length, 0, "legacy host: no errors or toasts logged");

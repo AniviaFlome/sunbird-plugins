@@ -12,10 +12,10 @@ inputs.sunbird-plugins.url = "github:AniviaFlome/sunbird-plugins";
 
 ```nix
 programs.nixcord = {
-  discord.phoenix.sunbird.userPlugins.QuickFind =
-    inputs.sunbird-plugins.plugins.QuickFind;
+  discord.phoenix.sunbird.userPlugins.quickfind =
+    inputs.sunbird-plugins.plugins.quickfind;
 
-  config.plugins.sunbird.QuickFind = {
+  config.plugins.sunbird.quickfind = {
     enable = true;
     # Optional settings, e.g.:
     # friendsOnly = true;
@@ -26,4 +26,4 @@ programs.nixcord = {
 
 ## Plugins
 
-- QuickFind — Improved Discord Search.
+- quickfind — Improved Discord Search.

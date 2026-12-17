@@ -1,5 +1,5 @@
 /*
- * QuickFind — visibility filters (pure, testable).
+ * quickfind — visibility filters (pure, testable).
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import type { ItemType, SearchableItem } from "./search";

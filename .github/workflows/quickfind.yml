@@ -2,7 +2,7 @@ name: quickfind
 on:
   push:
     paths:
-      - "plugins/QuickFind/**"
+      - "plugins/quickfind/**"
       - "scripts/**"
       - "types/**"
       - "package.json"
@@ -10,7 +10,7 @@ on:
       - ".github/workflows/quickfind.yml"
   pull_request:
     paths:
-      - "plugins/QuickFind/**"
+      - "plugins/quickfind/**"
       - "scripts/**"
       - "types/**"
       - "package.json"
@@ -37,4 +37,4 @@ jobs:
       - name: plugin bundle smoke test
         run: npm run test:plugin
       - name: verify committed bundle is current
-        run: git diff --exit-code -- dist/QuickFind.js
+        run: git diff --exit-code -- dist/quickfind.js

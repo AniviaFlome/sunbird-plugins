@@ -1,6 +1,6 @@
 /*
- * QuickFind — optional live Phoenix cache smoke test.
- * Usage: node plugins/QuickFind/test/check_live_cache.mjs <path/to/cache.sqlite>
+ * quickfind — optional live Phoenix cache smoke test.
+ * Usage: node plugins/quickfind/test/check_live_cache.mjs <path/to/cache.sqlite>
  * Opens the cache read-only and prints counts only (no names or message content).
  */
 import { DatabaseSync } from "node:sqlite";
@@ -10,7 +10,7 @@ import { buildIndex, DEFAULT_SEARCH_OPTIONS, rankAndFilter } from "../src/search
 
 const dbPath = process.argv[2];
 if (!dbPath) {
-    console.error("usage: node plugins/QuickFind/test/check_live_cache.mjs <cache.sqlite>");
+    console.error("usage: node plugins/quickfind/test/check_live_cache.mjs <cache.sqlite>");
     process.exit(2);
 }
 

@@ -1,10 +1,10 @@
 // @description Fuzzy server, channel, and friend search with Ctrl+K
-// @version 1.0.0
+// @version 1.0.1
 // @author AniviaFlome
 // @permissions gateway discord
 // @platform desktop
 /*
- * QuickFind — Sunbird desktop plugin.
+ * quickfind — Sunbird desktop plugin.
  * Reads Phoenix's local read-only cache via phoenix.stores.sql, ranks results
  * with the pure search core, and opens a compact floating panel with Ctrl+K.
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -121,7 +121,7 @@ const settings = phoenix.settings.define({
 
     clearRecents: {
         type: "button",
-        title: "Clear QuickFind recents",
+        title: "Clear quickfind recents",
         description: "Forget recent-open boosts used by search ranking",
         onPress() {
             clearRecents();
@@ -264,7 +264,7 @@ function renderPanel(): void {
         error: panelError,
     }, panelHandlers);
     const updated = panel.update({
-        title: "QuickFind",
+        title: "quickfind",
         sections,
         width: 560,
         maxHeight: 540,
@@ -280,7 +280,7 @@ function closePanel(): void {
     try {
         handle.close();
     } catch (error) {
-        phoenix.log.debug(`QuickFind panel close failed: ${describeError(error)}`);
+        phoenix.log.debug(`quickfind panel close failed: ${describeError(error)}`);
     }
 }
 
@@ -290,7 +290,7 @@ async function ensureCatalogLoaded(): Promise<void> {
 
     const run = (async () => {
         const rows = await fetchCatalogRows(phoenix.stores, 4000, (table, error) => {
-            phoenix.log.warn(`QuickFind cache table ${table} unavailable: ${describeError(error)}`);
+            phoenix.log.warn(`quickfind cache table ${table} unavailable: ${describeError(error)}`);
         });
         const built = buildCatalog(rows);
         catalogItems = built;
@@ -336,20 +336,20 @@ async function openFallbackChooser(): Promise<void> {
         prepareCatalog();
         const results = computeResults("").slice(0, 25);
         if (results.length === 0) {
-            phoenix.ui.toast("QuickFind: no servers, channels, or friends found");
+            phoenix.ui.toast("quickfind: no servers, channels, or friends found");
             return;
         }
         const picked = await phoenix.ui.choose({
-            title: "QuickFind — type /quickfind to search",
+            title: "quickfind — type /quickfind to search",
             options: results.map(itemLabel),
         });
         if (typeof picked === "number" && picked >= 0 && results[picked]) {
             await chooseItem(results[picked]);
         }
     } catch (error) {
-        phoenix.log.error(`QuickFind fallback chooser failed: ${describeError(error)}`);
+        phoenix.log.error(`quickfind fallback chooser failed: ${describeError(error)}`);
         try {
-            phoenix.ui.toast("QuickFind: could not read the Discord cache");
+            phoenix.ui.toast("quickfind: could not read the Discord cache");
         } catch {
             /* toast is best-effort */
         }
@@ -358,7 +358,7 @@ async function openFallbackChooser(): Promise<void> {
     }
 }
 
-function toggleQuickFind(): void {
+function toggleQuickfind(): void {
     if (!hasFloatingPanel()) {
         void openFallbackChooser();
         return;
@@ -380,7 +380,7 @@ function toggleQuickFind(): void {
 
     let handle: Phoenix.FloatingPanelHandle;
     handle = phoenix.ui.showFloatingPanel({
-        title: "QuickFind",
+        title: "quickfind",
         width: 560,
         maxHeight: 540,
         sections: buildPanelSections({
@@ -436,9 +436,9 @@ async function chooseItem(item: SearchableItem): Promise<void> {
         phoenix.ui.openUrl(url);
         closePanel();
     } catch (error) {
-        phoenix.log.error(`QuickFind navigation failed: ${describeError(error)}`);
+        phoenix.log.error(`quickfind navigation failed: ${describeError(error)}`);
         try {
-            phoenix.ui.toast("QuickFind: could not open that result");
+            phoenix.ui.toast("quickfind: could not open that result");
         } catch {
             /* toast is best-effort */
         }
@@ -462,7 +462,7 @@ function decodeChoice(value: unknown): SearchableItem | null {
     return catalogItems?.find(item => item.type === type && item.id === id) ?? null;
 }
 
-async function autocompleteQuickFind(typed: string): Promise<Phoenix.CommandSuggestion[]> {
+async function autocompleteQuickfind(typed: string): Promise<Phoenix.CommandSuggestion[]> {
     try {
         await ensureCatalogLoaded();
         prepareCatalog();
@@ -471,18 +471,18 @@ async function autocompleteQuickFind(typed: string): Promise<Phoenix.CommandSugg
             value: choiceValue(item),
         }));
     } catch (error) {
-        phoenix.log.warn(`QuickFind autocomplete failed: ${describeError(error)}`);
+        phoenix.log.warn(`quickfind autocomplete failed: ${describeError(error)}`);
         return [];
     }
 }
 
-async function executeQuickFind(args: string, ctx: Phoenix.CommandContext): Promise<void> {
+async function executeQuickfind(args: string, ctx: Phoenix.CommandContext): Promise<void> {
     const optionValue = ctx?.options?.query;
     const raw = typeof optionValue === "string" ? optionValue : typeof args === "string" ? args : "";
     const text = raw.trim();
     if (!text) {
         if (hasFloatingPanel()) {
-            if (!panel) toggleQuickFind();
+            if (!panel) toggleQuickfind();
         } else {
             await openFallbackChooser();
         }
@@ -496,7 +496,7 @@ async function executeQuickFind(args: string, ctx: Phoenix.CommandContext): Prom
         const item = decodeChoice(optionValue) ?? computeResults(text)[0];
         if (!item) {
             try {
-                ctx?.reply("QuickFind: no matches.");
+                ctx?.reply("quickfind: no matches.");
             } catch {
                 /* reply is best-effort */
             }
@@ -504,9 +504,9 @@ async function executeQuickFind(args: string, ctx: Phoenix.CommandContext): Prom
         }
         await chooseItem(item);
     } catch (error) {
-        phoenix.log.error(`QuickFind command failed: ${describeError(error)}`);
+        phoenix.log.error(`quickfind command failed: ${describeError(error)}`);
         try {
-            ctx?.reply("QuickFind: could not search the Discord cache.");
+            ctx?.reply("quickfind: could not search the Discord cache.");
         } catch {
             /* reply is best-effort */
         }
@@ -525,11 +525,11 @@ phoenix.commands.register({
         description: "Server, channel, or person",
         type: "text",
         autocomplete(typed: string) {
-            return autocompleteQuickFind(typed);
+            return autocompleteQuickfind(typed);
         },
     }],
     execute(args: string, ctx: Phoenix.CommandContext) {
-        return executeQuickFind(args, ctx);
+        return executeQuickfind(args, ctx);
     },
 });
 
@@ -537,8 +537,8 @@ try {
     phoenix.ui.addShortcut?.({
         key: "k",
         ctrl: true,
-        run: toggleQuickFind,
+        run: toggleQuickfind,
     });
 } catch (error) {
-    phoenix.log.warn(`QuickFind Ctrl+K shortcut unavailable: ${describeError(error)}`);
+    phoenix.log.warn(`quickfind Ctrl+K shortcut unavailable: ${describeError(error)}`);
 }
