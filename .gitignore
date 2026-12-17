@@ -1,21 +1,13 @@
-# --- Agent session state (never commit) ---
-.opencode/
-.swarm/
-
-# --- Dependencies ---
 node_modules/
 
-# --- Local upstream/legacy checkouts (ignored so they are never committed) ---
 Vencord/
 
-# --- Logs ---
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 *.log
 
-# --- OS / editor ---
 .DS_Store
 Thumbs.db
 .vscode/
@@ -24,6 +16,5 @@ Thumbs.db
 *.swo
 *~
 
-# --- Env / local ---
 .env
 .env.local
