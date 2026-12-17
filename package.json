@@ -1,0 +1,16 @@
+{
+    "name": "sunbird-plugins",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "node scripts/build.mjs",
+        "typecheck": "tsc --noEmit --target ES2023 --module ESNext --moduleResolution Bundler --strict --lib ES2023 types/phoenix.d.ts plugins/QuickFind/src/index.ts",
+        "test": "node plugins/QuickFind/test/run_tests.mjs",
+        "test:plugin": "node plugins/QuickFind/test/run_plugin_test.mjs",
+        "check": "npm run typecheck && npm test && npm run build && npm run test:plugin"
+    },
+    "devDependencies": {
+        "esbuild": "^0.25.0",
+        "typescript": "^5.7.0"
+    }
+}

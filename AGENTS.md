@@ -1,37 +1,57 @@
-# AGENTS.md — vesktop-plugins
+# AGENTS.md — sunbird-plugins
 
-Single Vencord userplugin (`QuickFind/`, display name QuickFind) + a pinned `Vencord/` checkout used only to build it. `Vencord/` is an upstream clone (pinned at `383409e6`/v1.15.16 — required for Discord's rspack bundle; older pins white-screen — git-ignored) — never hand-edit it (the sync script owns `Vencord/src/userplugins/`).
+Sunbird JavaScript plugins, currently one plugin: `QuickFind/` (`plugins/QuickFind`). The original Vencord/Vesktop setup lives on the `vencord` branch — never mix its code into `main`.
 
-## Build (only this)
+## Layout
+
+- `plugins/QuickFind/src/index.ts` — Sunbird entry point; first lines are the `// @description`, `// @version`, `// @author`, `// @permissions`, and `// @platform` header Sunbird reads before running code.
+- `plugins/QuickFind/src/search.ts`, `filters.ts` — pure search/filter core.
+- `plugins/QuickFind/src/catalog.ts` — read-only Phoenix cache SQL and row-to-`SearchableItem` adapters.
+- `plugins/QuickFind/src/recents.ts` — recency/frequency state backed by `phoenix.storage` at runtime.
+- `plugins/QuickFind/src/panel.ts` — pure panel section/label/navigation helpers.
+- `plugins/QuickFind/test/run_tests.mjs` — pure + adapter tests (Node strips TypeScript types; no test framework).
+- `plugins/QuickFind/test/run_plugin_test.mjs` — loads `dist/QuickFind.js` in a VM with a mock Sunbird host.
+- `plugins/QuickFind/test/check_live_cache.mjs` — optional read-only smoke test against a real `cache.sqlite`; prints counts only.
+- `scripts/build.mjs` — esbuild IIFE bundler; preserves the leading `// @` header.
+- `types/phoenix.d.ts` — vendored Sunbird API types from `sunbird-tools/sunbird` (`crates/runtime/phoenix.d.ts`).
+- `dist/QuickFind.js` — committed installable bundle. Regenerate with the build script; never hand-edit.
+
+## Build and tests
+
+No `node`/`npm` on PATH on NixOS. Use `nix-shell -p nodejs --run`:
 
 ```sh
-./scripts/sync-and-build.sh
+nix-shell -p nodejs --run 'npm ci'
+nix-shell -p nodejs --run 'npm run check'
 ```
 
-It syncs the plugin (excluding `e2e/node_modules`, `e2e/dist`), builds with pinned pnpm, verifies the plugin is in the bundle, and self-heals Vesktop's `vencordDir`. Never run bare `pnpm build` in `Vencord/`, especially not concurrently — a parallel/mid-sync build emits a `dist/` **without** the plugin and fails silently.
+This runs typecheck, pure/adapter tests, build, and the bundle smoke test. After changing plugin source, run the build and commit the updated `dist/QuickFind.js`.
 
-## Toolchain (NixOS)
+TypeScript is checked with explicit CLI flags (no tsconfig file) against `types/phoenix.d.ts`; keep strict types and no DOM/Node globals in `plugins/QuickFind/src`.
 
-No `node`/`npm`/`pnpm` on PATH. Use `nix-shell -p nodejs --run "..."`. pnpm must be **12.15.0** via corepack (`/tmp/opencode/corepack/.../pnpm.cjs`, auto-provisioned by the script — matches `Vencord/package.json` `packageManager`); never use nixpkgs pnpm and never modify `Vencord/package.json` (mismatched pnpm breaks the install, e.g. `ERR_PNPM_UNUSED_PATCH` seen with v12-against-old-lockfile).
+## Sunbird runtime rules
 
-## Plugin constraint (killed production once)
+- Plugins run in QuickJS, not a browser: no DOM, React, `localStorage`, or `URLSearchParams`. Use `phoenix.*` APIs and `phoenix.storage`; `phoenix.sleep` instead of timers.
+- Keep the header at the top of `src/index.ts`; bump `// @version` when shipping a user-visible change. Current target is `desktop` (floating panel + shortcut are desktop APIs).
+- Feature-detect `phoenix.ui.showFloatingPanel`: newer builds get the live floating panel, older builds fall back to `phoenix.ui.choose` for Ctrl+K and `/quickfind` autocomplete for live search. Keep both paths working and covered by `run_plugin_test.mjs`.
+- Permissions are intentionally minimal:
+  - `gateway` — `phoenix.stores.sql` read-only cache access.
+  - `discord` — create a DM channel for a friend with no cached DM.
+  - Do not add permissions without updating the README and explaining why.
+- Cache tables (`guilds`, `channels`, `users`, `relationships`, `user_guild_settings`, `read_states`) are `(k TEXT, v BLOB JSON)` and may change across Phoenix builds. Always `CAST(v AS TEXT) AS v`, parse defensively, skip malformed rows, and handle missing tables without failing the catalog.
+- `phoenix.stores.sql` truncates each query at 10,000 rows. Keep table reads paginated with `LIMIT`/`OFFSET` below that limit (`fetchCatalogRows` does this in 4,000-row pages).
+- Do not query or log message content; QuickFind only reads metadata needed to search servers/channels/people.
+- Navigation uses `phoenix.ui.openUrl` with `discord://-/channels/...` links. A friend with no cached DM calls `POST /users/@me/channels` first.
+- Panel inputs must not pass a `value` on `update` unless resetting the field, so the host keeps the user's typed text.
 
-**Never call any `React.*` API at module top level** (`memo`, `forwardRef`, hooks, `createElement`). Vencord assigns React into `@webpack/common` lazily *after* evaluating plugin modules, so a top-level `React.memo()` throws during import and takes down the entire Vencord renderer (whole settings section gone). All React use belongs inside components/hooks/handlers. Enforced by the strict boot test below.
+## Branch / local checkouts
 
-## Tests
+- `main`: Sunbird workspace.
+- `vencord`: original Vencord userplugin (QuickFind for Vesktop/Vencord); has its own build/test/AGENTS instructions.
+- `Vencord/` is an ignored local upstream checkout; never commit it or use it from `main`.
 
-- Pure logic: `cd QuickFind && nix-shell -p nodejs --run "node run_tests.mjs"` (search/filters/recents, incl. perf gate + dedupe)
-- Headless e2e (real component in jsdom, mocked Discord stores): `cd QuickFind/e2e && npm install` (once), then `nix-shell -p nodejs --run "npm run e2e"`
-- Strict boot test (lazy-React fidelity): `npm run build:strict && node strict-test.cjs`
-- e2e harness rules, all load-bearing: `react`/`react-dom` must stay **external** in esbuild (a second bundled copy breaks `act()` flushing → every assertion reads stale DOM); only **async** `act()`; set `globalThis.IS_REACT_ACT_ENVIRONMENT = true` (`process.env` alone is ignored)
+## Style
 
-## Vesktop wiring
-
-Vesktop loads the build via Settings → Developer Settings → **Vencord Location**, which must be `.../Vencord/dist` — selecting the repo root silently breaks all of Vencord. Repo-root symlinks to `dist/` exist as a safety net; `sync-and-build.sh` re-creates them and repairs `~/.config/vesktop/state.json`'s `vencordDir` every run.
-
-## Debugging Vesktop
-
-- Main-process boot log (loader/ENOENT errors): `vesktop 2>&1 | tee /tmp/opencode/vesktop-boot.log`
-- Renderer errors: DevTools console (`Ctrl+Shift+I`) after startup
-- Headless repro without touching the live session (catches init crashes, no login needed): Xvfb + `vesktop --user-data-dir=/tmp/opencode/vesktop-test --enable-logging=stderr --disable-gpu --no-sandbox` with a hand-written `state.json` pointing `vencordDir` at the dist
-- Shell forensics: atuin history is sqlite at `~/.local/share/atuin/history.db`, table `history` (`timestamp` ns, `command`, `cwd`)
+- 4-space indentation; double quotes; semicolons; explicit types where they clarify host boundaries.
+- Pure logic stays free of `phoenix` references so it can run under plain Node in tests.
+- Files derived from the Vencord QuickFind port retain SPDX `GPL-3.0-or-later` headers.

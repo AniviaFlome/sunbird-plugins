@@ -2,13 +2,19 @@ name: quickfind
 on:
   push:
     paths:
-      - "QuickFind/**"
+      - "plugins/QuickFind/**"
       - "scripts/**"
+      - "types/**"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/quickfind.yml"
   pull_request:
     paths:
-      - "QuickFind/**"
+      - "plugins/QuickFind/**"
       - "scripts/**"
+      - "types/**"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/quickfind.yml"
 jobs:
   test:
@@ -19,24 +25,16 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: QuickFind/e2e/package-lock.json
-      # Pure logic (search/filters/recents/channelSources). No deps.
-      - name: pure tests
-        run: node run_tests.mjs
-        working-directory: QuickFind
-      # Headless e2e: real component in jsdom + strict lazy-React boot test.
-      - name: e2e install
+          cache-dependency-path: package-lock.json
+      - name: install
         run: npm ci
-        working-directory: QuickFind/e2e
-      - name: e2e
-        run: npm run build && npm run test
-        working-directory: QuickFind/e2e
-      - name: strict boot test
-        run: npm run build:strict && npm run test:strict
-        working-directory: QuickFind/e2e
-      # Supply chain: fail on moderate+ in prod or dev deps (BUG-07).
-      - name: npm audit
-        run: npm audit --audit-level=moderate
-        working-directory: QuickFind/e2e
-      - name: shell syntax
-        run: bash -n scripts/sync-and-build.sh
+      - name: typecheck
+        run: npm run typecheck
+      - name: pure and adapter tests
+        run: npm test
+      - name: build bundle
+        run: npm run build
+      - name: plugin bundle smoke test
+        run: npm run test:plugin
+      - name: verify committed bundle is current
+        run: git diff --exit-code -- dist/QuickFind.js
