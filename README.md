@@ -1,4 +1,4 @@
-# vesktop-plugins
+# vencord-plugins
 
 Personal Vencord userplugins.
 

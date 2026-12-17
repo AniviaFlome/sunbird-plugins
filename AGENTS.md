@@ -1,4 +1,4 @@
-# AGENTS.md — vesktop-plugins
+# AGENTS.md — vencord-plugins
 
 Single Vencord userplugin (`QuickFind/`, display name QuickFind) + a pinned `Vencord/` checkout used only to build it. `Vencord/` is an upstream clone (pinned at `383409e6`/v1.15.16 — required for Discord's rspack bundle; older pins white-screen — git-ignored) — never hand-edit it (the sync script owns `Vencord/src/userplugins/`).
 
